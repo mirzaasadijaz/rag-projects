@@ -1,0 +1,17 @@
+# Shared test and lint settings. Each project keeps its own requirements.txt.
+[tool.pytest.ini_options]
+testpaths = ["langgraph-rag-agent/tests", "youtube-qa-agent/tests"]
+pythonpath = ["langgraph-rag-agent", "youtube-qa-agent"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["langgraph-rag-agent", "youtube-qa-agent"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"langgraph-rag-agent/prompt.py" = ["E501"]
+"youtube-qa-agent/agent.py" = ["E501"]

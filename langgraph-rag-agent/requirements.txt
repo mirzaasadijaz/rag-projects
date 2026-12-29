@@ -1,26 +1,23 @@
-# UI & Environment
-streamlit
-python-dotenv
+# Requires Python 3.10 or newer.
 
-# LangChain Core & Graph
-langchain
-langchain-core
-langchain-community
-langgraph
-langgraph-checkpoint-sqlite
+# UI and environment
+streamlit>=1.50,<2
+python-dotenv>=1.0,<2
 
-# LLM Providers
-langchain-google-genai
-langchain-groq
+# Agent and model provider
+langchain-core>=1.0,<2
+langgraph>=1.0,<2
+langgraph-checkpoint-sqlite>=3.0,<4
+langchain-groq>=1.0,<2
 
-# RAG, Embeddings & PDF
-langchain-huggingface
-sentence-transformers
-pymupdf
-faiss-cpu
-torch
-torchvision
+# PDF retrieval (sentence-transformers installs PyTorch)
+langchain-community>=0.4,<0.5
+langchain-huggingface>=1.0,<2
+langchain-text-splitters>=1.0,<2
+sentence-transformers>=5.0,<7
+faiss-cpu>=1.9,<2
+pymupdf>=1.24
 
-# Tools
-duckduckgo-search
-tavily-python
+# Web search
+ddgs>=9.0,<10
+langchain-tavily>=0.2,<0.3

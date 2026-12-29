@@ -1,135 +1,90 @@
-# 🎬 YouTube Video Q&A Agent
+# YouTube Video Q&A
 
-A Streamlit app that lets you chat with any YouTube video. It fetches the video's transcript, indexes it in a vector store, and uses a Groq-hosted LLM to answer your questions using only what was said in the video (Retrieval-Augmented Generation).
+A Streamlit app for asking questions about a YouTube video. It indexes the video's transcript and asks a language model to answer only from the retrieved excerpts.
 
-## Features
+> **Status:** learning project for local use. It is not production-ready.
 
-- Paste a YouTube URL or an 11-character video ID
-- Supports `watch?v=`, `youtu.be/`, `embed/`, and `shorts/` links
-- Semantic search over the transcript using FAISS and Hugging Face embeddings
-- Conversational memory, so follow-up questions work
-- Streaming responses
-- Answers grounded strictly in the transcript; the model says so when the transcript lacks the information
-- Embedded video player in the sidebar
+## Learning objectives
 
-## How It Works
+- Build a basic RAG pipeline: fetch, split, embed, retrieve, answer.
+- Limit answers to the source text through the prompt.
+- Add chat history and streamed answers to a LangChain chain.
 
-```
-YouTube URL/ID
-      │
-      ▼
- extract_video_id()            (utils.py)
-      │
-      ▼
- Fetch transcript              (rag.py, youtube-transcript-api)
-      │
-      ▼
- Split into chunks             (1000 chars, 200 overlap)
-      │
-      ▼
- Embed with all-mpnet-base-v2  (Hugging Face, runs locally)
-      │
-      ▼
- FAISS in-memory vector store
-      │
-      ▼
- Retriever (top k=4)  ──►  Prompt + chat history  ──►  Groq LLM  ──►  Streamed answer
-                                                       (agent.py)
+## How it works
+
+```mermaid
+flowchart LR
+    V[YouTube link] --> T[Transcript] --> S[1,000-character chunks] --> E[Embeddings<br/>all-mpnet-base-v2] --> F[(FAISS)]
+    Q[Question] --> F
+    F -->|top 4 chunks| P[Prompt + chat history] --> L[Groq gpt-oss-20b] --> A[Streamed answer]
 ```
 
-## Project Structure
+**Knowledge source.** Only the video's transcript. English is preferred. If there is none, the first available language is used.
 
-| File | Purpose |
-|------|---------|
-| `app.py` | Streamlit UI, session state, and chat loop |
-| `agent.py` | Builds the conversational RAG chain (prompt, LLM, retriever) |
-| `rag.py` | Fetches the transcript, chunks it, creates embeddings, builds the FAISS store |
-| `utils.py` | Helper for extracting the video ID from a URL |
-| `requirements.txt` | Python dependencies |
+Unlike the [LangGraph agent](../langgraph-rag-agent/), this app retrieves on every question and does not choose between tools.
 
-## Prerequisites
+## Technology
 
-- Python 3.10+
-- A [Groq API key](https://console.groq.com/keys)
-- Internet access (for the transcript, the Groq API, and the first-time embedding model download)
+Streamlit, LangChain, Groq, FAISS, Sentence Transformers, youtube-transcript-api.
 
-## Installation
+## Setup
+
+You need Python 3.10 or newer and a [Groq API key](https://console.groq.com/keys). From this folder:
 
 ```bash
-# 1. Clone or copy the project files into a folder
-cd your-project-folder
-
-# 2. (Recommended) Create a virtual environment
-python -m venv venv
-source venv/bin/activate        # macOS/Linux
-venv\Scripts\activate           # Windows
-
-# 3. Install dependencies
 pip install -r requirements.txt
-```
-
-## Configuration
-
-Create a `.env` file in the project root:
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-```
-
-The app loads this automatically with `python-dotenv`.
-
-## Running the App
-
-```bash
+cp .env.example .env             # Windows: copy .env.example .env
+# Put your key in .env
 streamlit run app.py
 ```
 
-Then open the URL shown in the terminal (usually http://localhost:8501).
+The first video downloads the embedding model (about 400 MB).
 
 ## Usage
 
-1. Enter a YouTube URL or video ID in the sidebar (e.g. `lLS0EGR_hjU`).
-2. Click **Load Video** and wait while the transcript is fetched and embedded.
-3. Ask questions in the chat box.
-4. Click **Reset Chat** to clear the conversation while keeping the loaded video.
-5. Load a different video at any time. The chat history resets automatically.
+1. Paste a YouTube link or 11-character video ID in the sidebar. `watch`, `youtu.be`, `shorts`, `live`, and `embed` links work.
+2. Click **Load Video**.
+3. Ask questions. **Reset Chat** clears the conversation and keeps the video.
 
-## Customization
+Example questions:
 
-| What | Where | Default |
-|------|-------|---------|
-| LLM model | `agent.py` → `ChatGroq(model=...)` | `openai/gpt-oss-20b` |
-| Temperature | `agent.py` | `0.3` |
-| Chunk size / overlap | `rag.py` → `RecursiveCharacterTextSplitter` | `1000` / `200` |
-| Embedding model | `rag.py` → `HuggingFaceEmbeddings` | `sentence-transformers/all-mpnet-base-v2` |
-| Chunks retrieved per question | `app.py` → `search_kwargs={"k": 4}` | `4` |
-| System prompt | `agent.py` → `ChatPromptTemplate` | Transcript-only answers |
+- What problem does the speaker say they are solving?
+- Which tools or books are mentioned?
+- What does the speaker recommend for beginners?
+- A question that the video does not cover, to check that the app says so.
 
-## Troubleshooting
+## Files
 
-- **"Captions/Transcripts are disabled on this video."** The uploader turned off captions. Try another video.
-- **"No transcript found for this video."** No transcript exists in an available language.
-- **"Invalid YouTube URL or ID."** Check the link or use the 11-character ID.
-- **Slow first load.** The embedding model (~400 MB) is downloaded on first use and then cached.
-- **`GROQ_API_KEY` errors.** Make sure `.env` exists in the folder you run `streamlit run` from and contains a valid key.
-- **Requests blocked when fetching transcripts.** YouTube sometimes blocks cloud/VPN IPs. Try running locally or see the `youtube-transcript-api` docs for proxy options.
+| File | Purpose |
+|---|---|
+| `app.py` | Streamlit interface |
+| `agent.py` | Prompt and answer chain |
+| `rag.py` | Transcript download, splitting, and indexing |
+| `utils.py` | Video ID extraction |
+| `tests/` | Tests with fake transcripts and a scripted model |
+
+To change the model or chunk settings, edit the constants at the top of `agent.py`, `rag.py`, and `app.py`.
+
+## Results
+
+The automated tests cover link parsing, transcript language choice, the prompt sent to the model, and the interface. On 24 questions about one written document, this project's retrieval settings found the right passage in the top 4 for 21 questions (0.88), compared with 13 (0.54) for a keyword baseline. See the [evaluation](../evaluation/) for the method and its limits. Retrieval on real transcripts and answer quality have not been measured.
 
 ## Limitations
 
-- The vector store lives in memory and is rebuilt every time you load a video.
-- Only the transcript is used. Visual content and on-screen text are not analyzed.
-- Auto-generated captions may contain errors that affect answer quality.
-- Very long videos take longer to embed on the first load.
+- Follow-up questions such as "tell me more" are searched as written. The model sees the chat history, but the search does not, so it can retrieve the wrong excerpts.
+- The embedding model is mainly for English, so retrieval is weaker for other languages.
+- Summary questions see only 4 chunks, not the whole video.
+- Auto-generated captions contain mistakes, and visual content is not used.
+- The prompt asks the model to stay within the transcript, but it can still make mistakes.
+- Transcript excerpts are sent to Groq.
+- The index is kept in memory and rebuilt for each video.
 
-## Tech Stack
+## Troubleshooting
 
-- [Streamlit](https://streamlit.io/): UI
-- [LangChain](https://www.langchain.com/): RAG orchestration
-- [Groq](https://groq.com/): LLM inference
-- [Hugging Face Sentence Transformers](https://www.sbert.net/): embeddings
-- [FAISS](https://github.com/facebookresearch/faiss): vector search
-- [youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api): transcript retrieval
+- **Captions are disabled, or no transcript was found:** try another video.
+- **YouTube blocked the request:** YouTube often blocks cloud and VPN addresses. Try a home connection.
+- **GROQ_API_KEY is not set:** check that `.env` is in this folder.
 
-## Note on Dependencies
+## Author
 
-`requirements.txt` includes `langchain-google-genai`, which the current code doesn't import. You can remove it unless you plan to use Gemini models.
+**Asad Ijaz** ([@mirzaasadijaz](https://github.com/mirzaasadijaz))
