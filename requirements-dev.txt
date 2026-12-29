@@ -1,0 +1,6 @@
+# Everything needed to run the tests, linter, and retrieval evaluation.
+-r langgraph-rag-agent/requirements.txt
+-r youtube-qa-agent/requirements.txt
+pytest>=8,<10
+ruff>=0.8
+scikit-learn>=1.5,<2

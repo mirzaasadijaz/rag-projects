@@ -1,110 +1,91 @@
-# Advanced RAG Chatbot
+# LangGraph RAG Agent
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![LangGraph](https://img.shields.io/badge/LangGraph-Stateful%20Agents-orange)
-![Streamlit](https://img.shields.io/badge/Streamlit-Frontend-FF4B4B)
-![FAISS](https://img.shields.io/badge/FAISS-Vector%20Search-green)
+A Streamlit chatbot that decides for itself when to search an uploaded PDF, search the web, or use a calculator. It is built with LangGraph and remembers past conversations.
 
-A robust, stateful AI assistant built with **LangGraph** and **Streamlit** that integrates dynamic Retrieval-Augmented Generation (RAG) with autonomous tool calling. Instead of relying on a single naive generate call, this architecture evaluates queries and dynamically routes them to specialized tools, including local PDF semantic search, live internet browsing, and mathematical evaluation.
+> **Status:** learning project for local, single-user use. It is not production-ready.
 
-Conversational state is maintained across multiple independent sessions using a persistent SQLite checkpointer.
+## Learning objectives
 
-## Key Features
+- Build a tool-calling agent as a LangGraph state graph.
+- Offer retrieval as a tool, so the model searches the PDF only when it needs to.
+- Save and resume conversations with a SQLite checkpointer.
+- Handle model-generated input safely, such as calculator expressions.
 
-- **Autonomous Tool Calling:** Powered by Groq (`openai/gpt-oss-20b`), the agent decides when to search the web, calculate math, or read uploaded documents based on strict system-prompt guardrails.
-- **Persistent Conversational Memory:** All chat threads are saved to a local SQLite database (`chatbot.db`), so users can switch between past conversations from the sidebar.
-- **Dynamic Document Ingestion:** Upload PDF files directly through the Streamlit interface. Documents are chunked and embedded with HuggingFace (`all-MiniLM-L6-v2`) into a FAISS vector store for fast semantic retrieval.
-- **Live Web Fallback:** Includes both DuckDuckGo and AI-optimized Tavily search tools for real-time data and current events.
-- **Mathematical Execution:** Avoids LLM arithmetic hallucinations by routing math expressions through a restricted Python `eval` sandbox.
+## How it works
 
-## System Architecture
-
-| Component | Technology / Library | Description |
-| :--- | :--- | :--- |
-| **Frontend UI** | Streamlit | Interactive chat interface, session state management, and file uploads. |
-| **Orchestration** | LangGraph & LangChain | Manages the conditional agent graph (nodes/edges) and LLM tool binding. |
-| **Memory** | SQLite (`SqliteSaver`) | Checkpoints LangGraph state to `chatbot.db` for thread persistence. |
-| **Embeddings & Search** | FAISS, PyMuPDF, HuggingFace | Extracts PDF text, splits it into overlapping chunks, and runs similarity search. |
-| **Primary LLMs** | Groq & Google GenAI | Fast inference and tool selection using `openai/gpt-oss-20b` and `gemini-3.5-flash-lite`. |
-
-## Prerequisites
-
-- Python 3.8 or higher
-- API keys for Groq and Google Gemini
-- Tavily API key (optional, but recommended for better search)
-
-## Installation
-
-**1. Clone the repository**
-
-```bash
-git clone https://github.com/mirzaasadijaz/advanced-rag-chatbot.git
-cd advanced-rag-chatbot
+```mermaid
+flowchart LR
+    U[User question] --> C[Chat node<br/>Groq gpt-oss-20b]
+    C -->|needs a tool| T[Tool node]
+    T --> C
+    C -->|done| A[Streamed answer]
+    T -.-> P[PDF search<br/>FAISS + MiniLM]
+    T -.-> W[Web search<br/>DuckDuckGo, Tavily]
+    T -.-> M[Calculator]
+    C <-.-> D[(SQLite history)]
 ```
 
-**2. Create and activate a virtual environment**
+**Retrieval.** PyMuPDF extracts the text of each page. The text is split into 800-character chunks with a 200-character overlap and embedded locally with `all-MiniLM-L6-v2`. For each search, FAISS returns the 5 closest chunks with their page numbers.
 
-```bash
-python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-```
+**Knowledge sources.** The PDF you upload, live web results, and the model's own knowledge. Nothing is indexed in advance.
 
-**3. Install dependencies**
+## Technology
 
-The project requires LangChain ecosystem packages, PyTorch, FAISS, and Streamlit.
+Streamlit, LangGraph, LangChain, Groq, FAISS, Sentence Transformers, PyMuPDF, SQLite.
+
+## Setup
+
+You need Python 3.10 or newer and a [Groq API key](https://console.groq.com/keys). A Tavily key is optional. From this folder:
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env             # Windows: copy .env.example .env
+# Put your key in .env
+streamlit run streamlit_frontend.py
 ```
 
-**4. Configure environment variables**
-
-Copy the example file and fill in your keys:
-
-```bash
-cp .env.example .env          # Windows: copy .env.example .env
-```
-
-Your `.env` should look like this:
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-GOOGLE_API_KEY=your_google_api_key_here
-TAVILY_API_KEY=your_tavily_api_key_here
-```
-
-> Never commit your real `.env` file. It is already excluded via `.gitignore`.
+The first PDF upload downloads the embedding model (about 90 MB).
 
 ## Usage
 
-Launch the app with Streamlit:
+- Upload a PDF in the sidebar and wait for the "indexed" message.
+- **New Chat** starts a conversation. Click an earlier chat to resume it.
+- The indexed PDF is available in all chats of the current browser session, until you upload another one or restart the app.
 
-```bash
-streamlit run streamlit_frontent.py
-```
+Example questions:
 
-- **Chatting:** Use the main input box to ask questions, solve math problems, or request current news.
-- **Document Analysis:** Open the sidebar, upload a `.pdf` file, and wait for the "Indexed!" confirmation. You can then ask questions about the document.
-- **Thread Management:** Click **New Chat** in the sidebar to start a fresh conversation, or click a previous chat to resume it.
+| Question | Expected tool |
+|---|---|
+| What are the main conclusions of the uploaded document? | `query_uploaded_pdf` |
+| Which page mentions the refund deadline? | `query_uploaded_pdf` |
+| What is 18% of 4,250, plus 99? | `calculator` |
+| What are today's top technology headlines? | `duckduckgo_search` or `tavily_search` |
 
-## Repository Structure
+## Files
 
-```text
-advanced-rag-chatbot/
-├── chatbot_backend.py      # LangGraph StateGraph, nodes, conditional edges, SQLite checkpointer
-├── streamlit_frontent.py   # Streamlit UI: rendering, sidebar controls, streaming responses
-├── tools.py                # @tool definitions: calculator, DuckDuckGo, Tavily, FAISS PDF retriever
-├── prompt.py               # SystemMessage with behavior, formatting, and tool-usage rules
-├── requirements.txt        # Dependency manifest
-├── chatbot.db              # SQLite database for saved chat threads (auto-generated)
-├── .env.example            # Template for required environment variables
-├── .env                    # Your local API keys (not committed)
-├── .gitignore              # Git ignore rules
-└── README.md
-```
+| File | Purpose |
+|---|---|
+| `streamlit_frontend.py` | Chat interface, PDF upload, conversation list |
+| `chatbot_backend.py` | LangGraph agent and SQLite history |
+| `tools.py` | PDF indexing and search, web search, calculator tool |
+| `calculator.py` | Arithmetic evaluator that does not use `eval` |
+| `prompt.py` | System prompt |
+| `tests/` | Tests with a scripted model |
+
+## Results
+
+On 24 questions about one document, the current settings retrieved the right passage in the top 5 for 21 questions (0.88), compared with 15 (0.62) for a keyword baseline. The previous settings found 17 in the top 3. See the [evaluation](../evaluation/) for the method and its limits. The quality of the final answers and of the tool choice has not been measured.
+
+## Limitations
+
+- PDFs without a text layer (scans) are rejected, because there is no OCR.
+- Summary questions see only 5 chunks, not the whole document.
+- Everyone who can open the app sees all saved chats, because there are no accounts. Run it only on your own machine.
+- Chats are stored unencrypted in `chatbot.db`. PDF excerpts are sent to Groq, and search queries go to the search providers.
+- The PDF index is kept in memory and is lost on restart.
+- Long conversations are sent to the model in full and can reach its context limit.
+- FAISS and DuckDuckGo use `langchain-community`, which is no longer actively maintained. Its version is limited in `requirements.txt`.
 
 ## Author
 
-**Asad Ijaz**
-
-Source code: [mirzaasadijaz/advanced-rag-chatbot](https://github.com/mirzaasadijaz/advanced-rag-chatbot)
+**Asad Ijaz** ([@mirzaasadijaz](https://github.com/mirzaasadijaz))
